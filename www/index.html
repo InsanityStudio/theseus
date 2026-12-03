@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Theseus — Xbox Dashboard (Rust + WebGL2 240Hz)</title>
+  <meta name="description" content="240Hz Rust/WebAssembly WebGL2 recreation of the Theseus / Original Xbox Dashboard interface." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="theseus-canvas"></canvas>
+
+  <!-- Top-left minimal telemetry & quick controls -->
+  <header id="hud-topbar">
+    <div class="hud-brand">
+      <span class="dot"></span>
+      <span>THESEUS // UIX</span>
+    </div>
+    <div class="hud-stats">
+      <span id="fps-counter">-- FPS</span>
+      <span id="frametime-counter">-- ms</span>
+      <span id="skin-badge">STOCK</span>
+      <button id="btn-audio-toggle" title="Toggle Ambient & SFX">AUDIO: OFF</button>
+      <button id="btn-crt-toggle" title="Toggle CRT Shader">CRT: OFF</button>
+    </div>
+  </header>
+
+  <!-- Main Menu 5-Pod Orbital Overlay (positions tracked from 3D WASM scene) -->
+  <main id="screen-mainmenu" class="screen active">
+    <nav id="pod-menu" aria-label="Main Menu">
+      <button class="pod-item" data-index="0" data-screen="1">
+        <span class="pod-orb"></span>
+        <span class="pod-bar"><span class="pod-label">MEMORY</span></span>
+      </button>
+      <button class="pod-item" data-index="1" data-screen="2">
+        <span class="pod-orb"></span>
+        <span class="pod-bar"><span class="pod-label">MUSIC</span></span>
+      </button>
+      <button class="pod-item" data-index="2" data-screen="3">
+        <span class="pod-orb"></span>
+        <span class="pod-bar"><span class="pod-label">INSIGNIA</span></span>
+      </button>
+      <button class="pod-item selected" data-index="3" data-screen="4">
+        <span class="pod-orb"></span>
+        <span class="pod-bar"><span class="pod-label">LAUNCHER</span></span>
+      </button>
+      <button class="pod-item" data-index="4" data-screen="5">
+        <span class="pod-orb"></span>
+        <span class="pod-bar"><span class="pod-label">SETTINGS</span></span>
+      </button>
+    </nav>
+  </main>
+
+  <!-- Launcher (Games Grid) Screen -->
+  <section id="screen-launcher" class="screen">
+    <div class="launcher-stage">
+      <div class="game-orb-wrap">
+        <div class="game-orb-ring"></div>
+        <div class="game-orb-art" id="launcher-orb-art">
+          <div class="orb-title-badge" id="launcher-orb-title">HALO 2</div>
+        </div>
+      </div>
+      <div class="xbox-panel skewed-panel">
+        <div class="panel-header">
+          <span id="launcher-count">8 TITLES</span>
+          <span class="panel-sub" id="launcher-filter">ALL GAMES</span>
+        </div>
+        <ul class="panel-list" id="launcher-list"></ul>
+        <div class="panel-footer">
+          <span class="panel-meta" id="launcher-meta">TIME PLAYED: 42.5 HRS</span>
+          <span class="panel-cat">GAMES</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Memory Screen -->
+  <section id="screen-memory" class="screen">
+    <div class="xbox-panel center-panel">
+      <div class="panel-header">
+        <span>MEMORY // VIRTUAL E: DRIVE</span>
+        <span class="panel-sub">50,000+ BLOCKS FREE</span>
+      </div>
+      <ul class="panel-list" id="memory-list"></ul>
+      <div class="panel-footer">
+        <span class="panel-meta">TDATA / UDATA SAVE ARCHIVE</span>
+        <span class="panel-cat">MEMORY</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Music Screen -->
+  <section id="screen-music" class="screen">
+    <div class="xbox-panel center-panel">
+      <div class="panel-header">
+        <span>MUSIC // SOUNDTRACKS</span>
+        <span class="panel-sub" id="music-status">STOPPED</span>
+      </div>
+      <ul class="panel-list" id="music-list"></ul>
+      <div class="music-viz-bar">
+        <div class="music-viz-fill" id="music-viz-fill"></div>
+      </div>
+      <div class="panel-footer">
+        <span class="panel-meta" id="music-now-playing">SELECT A TRACK TO PLAY</span>
+        <span class="panel-cat">MUSIC</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Insignia Screen -->
+  <section id="screen-insignia" class="screen">
+    <div class="xbox-panel center-panel">
+      <div class="panel-header">
+        <span>INSIGNIA // XBOX LIVE</span>
+        <span class="panel-sub">CONNECTED</span>
+      </div>
+      <ul class="panel-list" id="insignia-list"></ul>
+      <div class="panel-footer">
+        <span class="panel-meta">XBL REPLACEMENT NETWORK</span>
+        <span class="panel-cat">INSIGNIA</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings Screen -->
+  <section id="screen-settings" class="screen">
+    <div class="xbox-panel center-panel">
+      <div class="panel-header">
+        <span>SETTINGS // SYSTEM &amp; SKINS</span>
+        <span class="panel-sub">LIVE HOT-SWAP</span>
+      </div>
+      <div class="settings-grid">
+        <div class="settings-col">
+          <div class="settings-label">UIX SKIN PRESET</div>
+          <ul class="panel-list compact" id="skin-list"></ul>
+        </div>
+        <div class="settings-col">
+          <div class="settings-label">CRT SHADER PARAMETERS</div>
+          <div class="slider-group">
+            <label><input type="checkbox" id="crt-enable-chk" /> Enable CRT Post-Process</label>
+            <label>Scanlines <input type="range" id="crt-scanline" min="0" max="1" step="0.05" value="0.45" /></label>
+            <label>Curvature <input type="range" id="crt-curvature" min="0" max="1" step="0.05" value="0.18" /></label>
+            <label>Phosphor Mask <input type="range" id="crt-phosphor" min="0" max="1" step="0.05" value="0.25" /></label>
+            <label>Bloom <input type="range" id="crt-bloom" min="0" max="1" step="0.05" value="0.35" /></label>
+            <label>Vignette <input type="range" id="crt-vignette" min="0" max="1" step="0.05" value="0.35" /></label>
+          </div>
+        </div>
+      </div>
+      <div class="panel-footer">
+        <span class="panel-meta">RENDERER: RUST WASM + WEBGL2</span>
+        <span class="panel-cat">SETTINGS</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Xbox Controller Button Prompts -->
+  <footer id="button-prompts">
+    <div class="prompt-left" id="prompt-back" role="button" tabindex="0">
+      <span class="xbox-btn btn-b">B</span>
+      <span class="prompt-text">BACK</span>
+    </div>
+    <div class="prompt-center">
+      <span class="controls-hint">ARROWS / WASD: NAVIGATE · ENTER / SPACE: A · ESC / B: BACK · GAMEPAD READY</span>
+    </div>
+    <div class="prompt-right">
+      <div class="prompt-item" id="prompt-x" role="button" tabindex="0">
+        <span class="xbox-btn btn-x">X</span>
+        <span class="prompt-text" id="prompt-x-label">RECENT</span>
+      </div>
+      <div class="prompt-item" id="prompt-a" role="button" tabindex="0">
+        <span class="xbox-btn btn-a">A</span>
+        <span class="prompt-text">SELECT</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
